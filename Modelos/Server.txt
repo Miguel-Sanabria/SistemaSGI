@@ -1,0 +1,573 @@
+// =================================================================
+//                      IMPORTS Y CONFIGURACIÓN
+// =================================================================
+import express from 'express';
+import mysql from 'mysql2';
+import cors from 'cors';
+import dotenv from 'dotenv';
+// Importar encritador de pass
+import bcrypt from 'bcryptjs';
+
+dotenv.config();
+
+const app = express();
+app.use(cors());
+app.use(express.json());
+
+// =================================================================
+//                      CONEXIÓN A BASE DE DATOS
+// =================================================================
+const db = mysql.createConnection({
+    host: 'localhost',
+    user: 'root', // Cambia si usas otro usuario
+    password: '', // Cambia si tienes una contraseña
+    database: 'sistema_sgi'
+});
+
+db.connect((err) => {
+    if (err) throw err;
+    console.log('Conexión a MySQL establecida');
+});
+/********************CONEXIÓN A LA BASE DE DATOS********************/
+// Ruta de login verificar usuario y contraseña
+/*app.post('/login', (req, res) => {
+    const { username, password } = req.body;
+
+    const sql = 'SELECT * FROM Usuario WHERE Legajo = ?';
+    db.query(sql, [username], async (err, results) => {
+        if (err || results.length === 0) {
+            return res.status(401).json({ success: false, message: 'Credenciales incorrectas' });
+        }
+
+        const user = results[0];
+
+        let isMatch = false;
+
+        // Si la contraseña parece ser encriptada
+        if (user.Contrasena.startsWith('$2')) {
+            isMatch = await bcrypt.compare(password, user.Contrasena);
+        } else {
+            // Si es contraseña antigua sin encriptar
+            isMatch = password === user.Contrasena;
+        }
+
+        if (!isMatch) {
+            return res.status(401).json({ success: false, message: 'Contraseña incorrecta' });
+        }
+
+        // Opcional: si el usuario usó una contraseña antigua, actualizarla ahora
+        if (!user.Contrasena.startsWith('$2')) {
+            const hashedPassword = await bcrypt.hash(password, 10);
+            db.query('UPDATE Usuario SET Contrasena = ? WHERE Legajo = ?', [hashedPassword, username]);
+        }
+
+        // Devolver éxito
+        res.json({ success: true, user });
+    });
+});*/
+// =================================================================
+//                      RUTAS DE AUTENTICACIÓN
+// =================================================================
+
+// -------------------------------------------------------------------
+// Endpoint: POST /login
+// Descripción: Autentica a un usuario, verifica su estado y devuelve
+//              sus datos junto con su rol y lista de permisos.
+// -------------------------------------------------------------------
+app.post('/login', (req, res) => {
+    const { username, password } = req.body;
+
+    // 1. Obtenemos el usuario y su rol principal con un JOIN
+    const sql = `
+        SELECT u.*, r.RolNombre 
+        FROM usuario u
+        JOIN usuario_rol ur ON u.UsuCodigo = ur.UsuRol_UsuCod
+        JOIN rol r ON ur.UsuRol_RolCod = r.RolCodigo
+        WHERE u.Legajo = ?`;
+        
+    db.query(sql, [username], async (err, results) => {
+        if (err || results.length === 0) {
+            return res.status(401).json({ success: false, message: 'Credenciales incorrectas' });
+        }
+
+        const user = results[0];
+
+        // 2. ¡NUEVA VERIFICACIÓN DE SEGURIDAD!
+        if (user.Estado !== 'Activo') {
+            return res.status(403).json({ success: false, message: 'Este usuario se encuentra inactivo.' });
+        }
+
+        // 3. Verificación de contraseña (tu lógica actual es perfecta)
+        const isMatch = await bcrypt.compare(password, user.Contrasena);
+        if (!isMatch) {
+            return res.status(401).json({ success: false, message: 'Contraseña incorrecta' });
+        }
+
+        // 4. ¡NUEVO! OBTENER TODOS LOS PERMISOS DEL USUARIO
+        const sqlPermisos = `
+            SELECT DISTINCT p.Accion
+            FROM usuario_rol ur
+            JOIN rol_permiso rp ON ur.UsuRol_RolCod = rp.RolPermiso_RolCod
+            JOIN permiso p ON rp.RolPermiso_PerCod = p.PerCodigo
+            WHERE ur.UsuRol_UsuCod = ?`;
+
+        db.query(sqlPermisos, [user.UsuCodigo], (permErr, permResults) => {
+            if (permErr) {
+                return res.status(500).json({ success: false, message: 'Error al obtener permisos del usuario.' });
+            }
+
+            // Creamos un array simple con las acciones permitidas
+            const permisos = permResults.map(p => p.Accion);
+
+            // 5. Preparamos el objeto de usuario que enviaremos al frontend
+            // ¡NUNCA envíes la contraseña!
+            const userData = {
+                UsuCodigo: user.UsuCodigo,
+                Legajo: user.Legajo,
+                UsuNombre: user.UsuNombre,
+                Rol: user.RolNombre, // Ahora viene del JOIN
+                Estado: user.Estado,
+                permisos: permisos // ¡Enviamos los permisos!
+            };
+
+            // 6. Devolvemos el objeto de usuario completo con sus permisos
+            res.json({ success: true, user: userData });
+        });
+    });
+});
+/********************GESTIÓN DE USUARIOS********************/
+// Ruta para obtener todos los usuarios
+app.get('/users', (req, res) => {
+    //const sql = 'SELECT UsuCodigo AS id, Legajo, UsuNombre AS name, Rol, Estado FROM Usuario';
+    const sql = `
+    SELECT u.UsuCodigo AS id, u.Legajo, u.UsuNombre AS name, r.RolNombre AS Rol, u.Estado 
+    FROM usuario u
+    JOIN usuario_rol ur ON u.UsuCodigo = ur.UsuRol_UsuCod
+    JOIN rol r ON ur.UsuRol_RolCod = r.RolCodigo;`;
+
+    db.query(sql, (err, results) => {
+        if (err) return res.status(500).json({ message: 'Error al obtener usuarios', error: err });
+
+        res.json(results);
+    });
+});
+
+const PORT = process.env.PORT || 3000;
+app.listen(PORT, () => {
+    console.log(`Servidor corriendo en puerto ${PORT}`);
+});
+
+/// Ruta para obtener datos de un usuario específico por legajo
+app.get('/user', (req, res) => {
+    const legajo = req.headers['x-user-legajo'];
+    
+    console.log('GET /user - Legajo recibido:', legajo);
+    
+    if (!legajo) {
+        console.log('Error: Legajo no proporcionado');
+        return res.status(400).json({ success: false, message: 'Legajo requerido en headers' });
+    }
+
+    const sql = 'SELECT * FROM Usuario WHERE Legajo = ?';
+    db.query(sql, [legajo], (err, results) => {
+        if (err) {
+            console.error('Error en consulta SQL:', err);
+            return res.status(500).json({ success: false, message: 'Error en base de datos' });
+        }
+        
+        if (results.length === 0) {
+            console.log('Usuario no encontrado para legajo:', legajo);
+            return res.status(404).json({ success: false, message: 'Usuario no encontrado' });
+        }
+
+        const user = results[0];
+        console.log('Usuario encontrado:', user.UsuNombre);
+        
+        res.json({ success: true, user });
+    });
+});
+
+// Ruta para agregar un nuevo usuario
+app.post('/users', async (req, res) => {
+    const { Legajo, UsuNombre, Contrasena, Rol } = req.body;
+
+    if (!Legajo || !UsuNombre || !Contrasena || !Rol) {
+        return res.status(400).json({ success: false, message: 'Faltan campos obligatorios' });
+    }
+
+    try {
+        // Encriptar contraseña antes de guardar
+        const hashedPassword = await bcrypt.hash(Contrasena, 10);
+
+        const sqlInsert = `
+            INSERT INTO Usuario (Legajo, UsuNombre, Contrasena, Rol, Estado, FechaCat)
+            VALUES (?, ?, ?, ?, 'A', NOW())`;
+
+        db.query(sqlInsert, [Legajo, UsuNombre, hashedPassword, Rol], (err, result) => {
+            if (err) {
+                console.error('Error al insertar usuario:', err);
+                return res.status(500).json({ success: false, message: 'Error al crear usuario' });
+            }
+
+            const newUser = {
+                id: result.insertId,
+                name: UsuNombre,
+                Legajo,
+                Rol,
+                Estado: 'A',
+                FechaCat: new Date().toISOString().split('T')[0] + ' ' + new Date().toTimeString().split(' ')[0]
+            };
+
+            res.json({ success: true, user: newUser });
+        });
+
+    } catch (error) {
+        console.error("Error al encriptar contraseña:", error);
+        res.status(500).json({ success: false, message: 'Error al procesar la contraseña' });
+    }
+});
+
+//Ruta para verificar duplicado de legajos antes de modificar.
+app.get('/users/legajo/:legajo', (req, res) => {
+    const legajo = req.params.legajo;
+    const userId = req.query.id;
+
+    const sqlCheck = 'SELECT COUNT(*) as count FROM Usuario WHERE Legajo = ? AND UsuCodigo != ?';
+
+    db.query(sqlCheck, [legajo, userId], (err, results) => {
+        if (err) {
+            console.error('Error al verificar Legajo:', err);
+            return res.status(500).json({ success: false, message: 'Error al verificar Legajo' });
+        }
+
+        const exists = results[0].count > 0;
+        res.json({ success: true, exists });
+    });
+});
+
+//Ruta para guardar la modificar usuario
+app.put('/users/:id', (req, res) => {
+    const id = req.params.id;
+    const { Legajo, UsuNombre, Rol, Estado } = req.body;
+
+    if (Estado !== undefined) {
+        const sqlUpdate = 'UPDATE Usuario SET Estado = ? WHERE UsuCodigo = ?';
+        db.query(sqlUpdate, [Estado, id], (err, result) => {
+            if (err) return res.status(500).json({ success: false, message: 'Error al actualizar' });
+
+            db.query('SELECT * FROM Usuario WHERE UsuCodigo = ?', [id], (err, rows) => {
+                if (err) return res.status(500).json({ success: false, message: 'Error al obtener usuario' });
+                
+                const user = rows[0];
+                res.json({
+                    success: true,
+                    user: {
+                        id: user.UsuCodigo,
+                        name: user.UsuNombre,
+                        Legajo: user.Legajo,
+                        Rol: user.Rol,
+                        Estado: user.Estado
+                    }
+                });
+            });
+        });
+        return;
+    }
+
+    if (!Legajo || !UsuNombre || !Rol) {
+        return res.status(400).json({ success: false, message: 'Faltan campos obligatorios' });
+    }
+
+    const sqlUpdate = `
+        UPDATE Usuario SET Legajo = ?, UsuNombre = ?, Rol = ? WHERE UsuCodigo = ?`;
+
+    db.query(sqlUpdate, [Legajo, UsuNombre, Rol, id], (err, result) => {
+        if (err) {
+            console.error("Error al actualizar:", err);
+            return res.status(500).json({ success: false, message: 'Error al actualizar usuario' });
+        }
+
+        // Obtener usuario actualizado
+        db.query('SELECT * FROM Usuario WHERE UsuCodigo = ?', [id], (err, rows) => {
+            if (err) return res.status(500).json({ success: false, message: 'Error al obtener usuario' });
+
+            const user = rows[0];
+
+            res.json({
+                success: true,
+                
+                user: {
+                    id: user.UsuCodigo,
+                    name: user.UsuNombre,
+                    Legajo: user.Legajo,
+                    Rol: user.Rol,
+                    Estado: user.Estado
+                }
+            });
+        });
+    });
+});
+
+// Ruta para actualizar la contraseña
+app.put('/update-password', (req, res) => {
+    const { currentPassword, newPassword } = req.body;
+    const legajo = req.headers['x-user-legajo']; // Puedes enviarlo desde el frontend
+
+    console.log('Datos recibidos:');
+    console.log({ currentPassword, newPassword, legajo });
+
+    if (!legajo || !currentPassword || !newPassword) {
+        return res.status(400).json({ success: false, message: 'Faltan datos requeridos' });
+    }
+
+    // Obtener el usuario de la BD por Legajo
+    const sqlGetUser = 'SELECT * FROM Usuario WHERE Legajo = ?';
+    db.query(sqlGetUser, [legajo], async (err, results) => {
+        if (err || results.length === 0) {
+            console.error('Error al obtener usuario o usuario no encontrado:', err);
+            return res.status(404).json({ success: false, message: 'Usuario no encontrado' });
+        }
+
+        const user = results[0];
+        console.log('Usuario obtenido:', user);
+
+        // Comparar contraseña actual
+        const isMatch = await bcrypt.compare(currentPassword, user.Contrasena);
+        if (!isMatch) {
+            console.log('Contraseña actual incorrecta');
+            return res.status(400).json({ success: false, message: 'Contraseña actual incorrecta' });
+        }
+
+        // Encriptar nueva contraseña
+        const hashedPassword = await bcrypt.hash(newPassword, 10);
+        console.log('Contraseña encriptada:', hashedPassword);
+
+        // Actualizar contraseña en la base de datos
+        const sqlUpdate = 'UPDATE Usuario SET Contrasena = ? WHERE Legajo = ?';
+        db.query(sqlUpdate, [hashedPassword, legajo], (err) => {
+            if (err) {
+                console.error("Error al actualizar contraseña:", err);
+                return res.status(500).json({ success: false, message: 'Error al actualizar la contraseña' });
+            }
+            console.log('Contraseña actualizada en la BD');
+            res.json({ success: true, message: 'Contraseña actualizada exitosamente' });
+        });
+    });
+});
+
+/******************** GESTIÓN DE ROLES Y PERMISOS ********************/
+
+// -------------------------------------------------------------------
+// 1. OBTENER TODOS LOS ROLES (Para la tabla de "Gestión de Roles")
+// -------------------------------------------------------------------
+// Endpoint: GET /roles
+// Descripción: Devuelve una lista de todos los roles de la base de datos.
+app.get('/roles', (req, res) => {
+    const sql = 'SELECT RolCodigo AS id, RolNombre AS nombre, Descripcion AS descripcion FROM rol';
+
+    db.query(sql, (err, results) => {
+        if (err) {
+            console.error("Error al obtener roles:", err);
+            return res.status(500).json({ success: false, message: 'Error interno al obtener los roles.' });
+        }
+        res.json({ success: true, roles: results });
+    });
+});
+
+// -------------------------------------------------------------------
+// 2. CREAR UN NUEVO ROL (Para el modal de "Crear Nuevo Rol")
+// -------------------------------------------------------------------
+// Endpoint: POST /roles
+// Descripción: Crea un nuevo rol en la base de datos.
+app.post('/roles', (req, res) => {
+    const { nombre, descripcion } = req.body;
+
+    if (!nombre) {
+        return res.status(400).json({ success: false, message: 'El nombre del rol es obligatorio.' });
+    }
+
+    const sql = 'INSERT INTO rol (RolNombre, Descripcion) VALUES (?, ?)';
+
+    db.query(sql, [nombre, descripcion || ''], (err, result) => {
+        // Manejo de error para roles duplicados (si tienes un índice UNIQUE en RolNombre)
+        if (err && err.code === 'ER_DUP_ENTRY') {
+            return res.status(409).json({ success: false, message: 'Ya existe un rol con ese nombre.' });
+        }
+        if (err) {
+            console.error("Error al crear el rol:", err);
+            return res.status(500).json({ success: false, message: 'Error interno al crear el rol.' });
+        }
+
+        // Devolvemos el nuevo rol creado
+        const nuevoRol = {
+            id: result.insertId,
+            nombre: nombre,
+            descripcion: descripcion || ''
+        };
+        res.status(201).json({ success: true, rol: nuevoRol });
+    });
+});
+
+// -------------------------------------------------------------------
+// 3. ACTUALIZAR UN ROL EXISTENTE (Para el modal de "Editar Rol")
+// -------------------------------------------------------------------
+// Endpoint: PUT /roles/:id
+// Descripción: Actualiza el nombre y/o la descripción de un rol existente.
+app.put('/roles/:id', (req, res) => {
+    const rolId = req.params.id;
+    const { nombre, descripcion } = req.body;
+
+    if (!nombre) {
+        return res.status(400).json({ success: false, message: 'El nombre del rol es obligatorio.' });
+    }
+
+    const sql = 'UPDATE rol SET RolNombre = ?, Descripcion = ? WHERE RolCodigo = ?';
+
+    db.query(sql, [nombre, descripcion || '', rolId], (err, result) => {
+        if (err && err.code === 'ER_DUP_ENTRY') {
+            return res.status(409).json({ success: false, message: 'Ya existe otro rol con ese nombre.' });
+        }
+        if (err) {
+            console.error("Error al actualizar el rol:", err);
+            return res.status(500).json({ success: false, message: 'Error interno al actualizar el rol.' });
+        }
+
+        // Si no se actualizó ninguna fila, significa que el rol no existía
+        if (result.affectedRows === 0) {
+            return res.status(404).json({ success: false, message: 'No se encontró un rol con ese ID.' });
+        }
+
+        // Devolvemos el rol actualizado
+        const rolActualizado = {
+            id: parseInt(rolId),
+            nombre: nombre,
+            descripcion: descripcion
+        };
+        res.json({ success: true, rol: rolActualizado });
+    });
+});
+// -------------------------------------------------------------------
+// 4. OBTENER TODOS LOS PERMISOS (Para la pantalla de "Asignación de Permisos")
+// -------------------------------------------------------------------
+// Endpoint: GET /permisos
+// Descripción: Devuelve una lista de todos los permisos disponibles en el sistema.
+// El frontend usará esto para dibujar la lista completa de checkboxes.
+app.get('/permisos', (req, res) => {
+    // Agrupamos por módulo para una mejor visualización en el frontend
+    // Asumimos el formato "modulo:accion"
+    const sql = `
+        SELECT 
+            PerCodigo AS id, 
+            Accion AS accion, 
+            Descripcion AS descripcion,
+            SUBSTRING_INDEX(Accion, ':', 1) AS modulo
+        FROM permiso
+        ORDER BY modulo, Accion;
+    `;
+
+    db.query(sql, (err, results) => {
+        if (err) {
+            console.error("Error al obtener permisos:", err);
+            return res.status(500).json({ success: false, message: 'Error interno al obtener los permisos.' });
+        }
+
+        // Opcional: Agrupar los permisos por módulo en el backend para facilitar el trabajo al frontend
+        const permisosAgrupados = results.reduce((acc, permiso) => {
+            const { modulo, ...restoDelPermiso } = permiso;
+            if (!acc[modulo]) {
+                acc[modulo] = [];
+            }
+            acc[modulo].push(restoDelPermiso);
+            return acc;
+        }, {});
+
+        res.json({ success: true, permisos: permisosAgrupados });
+    });
+});
+
+// -------------------------------------------------------------------
+// 5. OBTENER LOS PERMISOS DE UN ROL ESPECÍFICO
+// -------------------------------------------------------------------
+// Endpoint: GET /roles/:id/permisos
+// Descripción: Devuelve los IDs de los permisos que un rol específico ya tiene asignados.
+// El frontend usará esto para saber qué checkboxes marcar por defecto.
+app.get('/roles/:id/permisos', (req, res) => {
+    const rolId = req.params.id;
+    const sql = 'SELECT RolPermiso_PerCod AS permisoId FROM rol_permiso WHERE RolPermiso_RolCod = ?';
+
+    db.query(sql, [rolId], (err, results) => {
+        if (err) {
+            console.error("Error al obtener los permisos del rol:", err);
+            return res.status(500).json({ success: false, message: 'Error interno al obtener los permisos del rol.' });
+        }
+        // Devolvemos un array simple de IDs, ej: [101, 102, 201]
+        const permisosIds = results.map(p => p.permisoId);
+        res.json({ success: true, permisos: permisosIds });
+    });
+});
+
+// -------------------------------------------------------------------
+// 6. ACTUALIZAR LOS PERMISOS DE UN ROL (¡La ruta más importante!)
+// -------------------------------------------------------------------
+// Endpoint: PUT /roles/:id/permisos
+// Descripción: Sincroniza los permisos de un rol. Recibe una lista de los nuevos IDs de permisos.
+app.put('/roles/:id/permisos', (req, res) => {
+    const rolId = req.params.id;
+    const { permisos } = req.body; // Se espera un array de IDs de permisos, ej: [101, 102, 201]
+
+    if (!Array.isArray(permisos)) {
+        return res.status(400).json({ success: false, message: 'El cuerpo de la petición debe contener un array de "permisos".' });
+    }
+
+    // Usaremos una transacción porque son dos operaciones: BORRAR y luego INSERTAR.
+    // Si algo falla, queremos que todo se revierta.
+    db.beginTransaction(err => {
+        if (err) {
+            console.error("Error al iniciar la transacción:", err);
+            return res.status(500).json({ success: false, message: 'Error de base de datos.' });
+        }
+
+        // Paso 1: Borrar todos los permisos antiguos para este rol.
+        const sqlDelete = 'DELETE FROM rol_permiso WHERE RolPermiso_RolCod = ?';
+        db.query(sqlDelete, [rolId], (delErr, delResult) => {
+            if (delErr) {
+                return db.rollback(() => {
+                    console.error("Error al borrar permisos antiguos:", delErr);
+                    res.status(500).json({ success: false, message: 'Error al actualizar permisos.' });
+                });
+            }
+
+            // Si no hay nuevos permisos para asignar, terminamos aquí.
+            if (permisos.length === 0) {
+                return db.commit(commitErr => {
+                    if (commitErr) {
+                        return db.rollback(() => res.status(500).json({ success: false, message: 'Error al confirmar la transacción.' }));
+                    }
+                    res.json({ success: true, message: 'Permisos del rol actualizados correctamente (ninguno asignado).' });
+                });
+            }
+
+            // Paso 2: Preparar los datos para insertar los nuevos permisos.
+            // Creamos un array de arrays para la inserción múltiple: [[rolId, permisoId1], [rolId, permisoId2], ...]
+            const valoresAInsertar = permisos.map(permisoId => [rolId, permisoId]);
+            const sqlInsert = 'INSERT INTO rol_permiso (RolPermiso_RolCod, RolPermiso_PerCod) VALUES ?';
+
+            db.query(sqlInsert, [valoresAInsertar], (insErr, insResult) => {
+                if (insErr) {
+                    return db.rollback(() => {
+                        console.error("Error al insertar nuevos permisos:", insErr);
+                        res.status(500).json({ success: false, message: 'Error al asignar nuevos permisos.' });
+                    });
+                }
+
+                // Si todo fue bien, confirmamos la transacción.
+                db.commit(commitErr => {
+                    if (commitErr) {
+                        return db.rollback(() => res.status(500).json({ success: false, message: 'Error al confirmar la transacción.' }));
+                    }
+                    res.json({ success: true, message: 'Permisos del rol actualizados correctamente.' });
+                });
+            });
+        });
+    });
+});

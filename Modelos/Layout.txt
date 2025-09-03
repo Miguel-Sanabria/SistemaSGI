@@ -1,0 +1,27 @@
+import React, { useState } from 'react';
+import Sidebar from './Sidebar';
+import Header from './Header';
+
+export default function Layout({ children, activeMenu, title = "Menú Principal", subtitle = "Bienvenido al sistema" }) {
+    const [currentActiveMenu, setCurrentActiveMenu] = useState(activeMenu || 'home');
+
+    return (
+        <div className="flex h-screen bg-gray-50">
+            {/* Sidebar */}
+            <Sidebar activeMenu={currentActiveMenu} setActiveMenu={setCurrentActiveMenu} />
+
+            {/* Main Content */}
+            <div className="flex-1 flex flex-col">
+                {/* Header */}
+                <Header title={title} subtitle={subtitle} />
+
+                {/* Page Content */}
+                <main className="flex-1 p-6 overflow-auto">
+                    <div className="max-w-7xl mx-auto w-full">
+                        {children}
+                    </div>
+                </main>
+            </div>
+        </div>
+    );
+}

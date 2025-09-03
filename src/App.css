@@ -1,0 +1,168 @@
+#root {
+  /*max-width: auto;*/
+  width: 100vw;
+  height: 100vh;
+  margin: 0;
+  padding: 0;
+}
+
+.logo {
+  height: 6em;
+  padding: 1.5em;
+  will-change: filter;
+  transition: filter 300ms;
+}
+.logo:hover {
+  filter: drop-shadow(0 0 2em #646cffaa);
+}
+.logo.react:hover {
+  filter: drop-shadow(0 0 2em #61dafbaa);
+}
+
+@keyframes logo-spin {
+  from {
+    transform: rotate(0deg);
+  }
+  to {
+    transform: rotate(360deg);
+  }
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  a:nth-of-type(2) .logo {
+    animation: logo-spin infinite 20s linear;
+  }
+}
+
+.card {
+  padding: 2em;
+}
+
+.read-the-docs {
+  color: #888;
+}
+
+body {
+    margin: 0;
+    padding: 0;
+    box-sizing: border-box;
+    font-family: 'Inter', sans-serif;
+}
+
+.container {
+  max-width: 800px;
+  margin: 100px auto;
+  padding: 30px;
+  background-color: white;
+  border-radius: 10px;
+  text-align: center;
+  box-shadow: 0 0 10px rgba(0, 0, 0, 0.2);
+}
+
+.app-container {
+    max-width: 1600px;
+    margin: 0 auto;
+    padding: 0 1rem;
+}
+
+.modal-content {
+    background-color: #fff;
+    padding: 2rem;
+    border-radius: 8px;
+    box-shadow: 0 4px 6px rgba(0, 0, 0, 0.1);
+}
+
+.modal-close-button {
+    position: absolute;
+    top: 1rem;
+    right: 1rem;
+    cursor: pointer;
+}
+
+/* Estilos para SweetAlert2 */
+/*.swal2-modal {
+    background-color: #ffffff; 
+    border-radius: 8px; 
+}
+
+.swal2-title {
+    font-size: 1.5rem; 
+    color: #333333; 
+}
+
+.swal2-confirm {
+    background-color: #02374E !important;
+    color: white !important;
+    border: none !important;
+    padding: 10px 20px !important;
+    font-size: 1rem !important;
+    border-radius: 4px !important;
+    transition: all 0.3s ease !important;
+}
+
+.swal2-cancel {
+    background-color: rgb(201, 23, 23) !important;
+    color: white !important;
+    border: none !important;
+    padding: 10px 20px !important;
+    font-size: 1rem !important;
+    border-radius: 4px !important;
+    transition: all 0.3s ease !important;
+}
+
+.swal2-confirm:hover,
+.swal2-cancel:hover {
+    opacity: 0.8;
+}*/
+
+/* ================================================== */
+/*          ESTILOS PERSONALIZADOS PARA SWEETALERT2     */
+/* ================================================== */
+
+/* --- Contenedor Principal del Modal --- */
+.swal2-popup {
+    border-radius: 1rem !important; /* Bordes más redondeados, como tus modales */
+    font-family: 'Inter', sans-serif !important; /* Asegura la misma fuente que el resto de la app */
+}
+
+/* --- Título del Modal --- */
+.swal2-title {
+    font-family: 'Poppins', sans-serif !important; /* Fuente elegante para el título */
+    font-weight: 500 !important;
+    color: #1f2937 !important; /* Un gris oscuro (gray-800) */
+}
+
+/* --- Botón de Confirmación --- */
+.swal2-confirm {
+    background-color: #02374E !important; /* ¡NUEVO! El verde principal del botón "Actualizar" */
+    color: white !important;
+    border: none !important;
+    border-radius: 0.5rem !important; /* Coincide con rounded-lg */
+    padding: 0.5rem 1.25rem !important; /* Un poco más de padding horizontal para que "respire" */
+    font-weight: 300 !important; /* Un poco más de grosor (semibold) */
+    transition: background-color 0.2s ease-in-out !important;
+    box-shadow: 0 4px 6px -1px rgb(0 0 0 / 0.1), 0 2px 4px -2px rgb(0 0 0 / 0.1) !important; /* Sombra sutil */
+}
+
+.swal2-confirm:hover {
+    background-color: #078841 !important; /* Un verde un poco más brillante para el hover */
+    opacity: 1 !important; /* Reseteamos la opacidad para controlar el color directamente */
+}
+
+/* --- Botón de Cancelar --- */
+.swal2-cancel {
+    background-color: #dddddd !important; /* ¡NUEVO! El rojo principal del botón "Cancelar" */
+    color: black !important;
+    border: none !important;
+    border-radius: 0.5rem !important;
+    padding: 0.5rem 1.25rem !important;
+    font-weight: 300 !important;
+    transition: background-color 0.2s ease-in-out !important;
+    box-shadow: 0 4px 6px -1px rgb(0 0 0 / 0.1), 0 2px 4px -2px rgb(0 0 0 / 0.1) !important;
+}
+
+.swal2-cancel:hover {
+    background-color: #ca0303 !important; /* Un rojo más brillante para el hover */
+    color: white !important;
+    opacity: 1 !important;
+}

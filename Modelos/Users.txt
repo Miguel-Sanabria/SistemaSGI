@@ -1,0 +1,146 @@
+// src/pages/Users.jsx
+import React, { useState, useEffect } from 'react';
+import { Users as UserIcon, Edit2, Trash2 } from 'lucide-react'; // Importamos iconos
+import Layout from '../components/Layout/Layout';
+import PageContainer from '../components/PageContainer';
+import UserForm from '../components/UserForm';
+import Modal from '../components/Modal';
+import { toast } from 'react-toastify';
+
+export default function Usuarios() { // Cambiamos el nombre del componente a "Usuarios"
+    const [users, setUsers] = useState([]);
+    const [loading, setLoading] = useState(true);
+    const [error, setError] = useState(null);
+    const [showModal, setShowModal] = useState(false);
+
+    // Cargar usuarios desde la BD
+    useEffect(() => {
+        fetch('http://localhost:3000/users')
+            .then(res => res.json())
+            .then(data => {
+                setUsers(data);
+                setLoading(false);
+            })
+            .catch(err => {
+                console.error("Error fetching users:", err);
+                setError("No se pudieron cargar los usuarios");
+                setLoading(false);
+            });
+    }, []);
+
+    if (loading) return (
+        <Layout activeMenu="usuarios" title="Usuarios" subtitle="Gestiona los usuarios del sistema">
+            <p>Cargando...</p>
+        </Layout>
+    );
+
+    if (error) return (
+        <Layout activeMenu="usuarios" title="Usuarios" subtitle="Gestiona los usuarios del sistema">
+            <p className="text-red-500">{error}</p>
+        </Layout>
+    );
+
+    // Función para enviar datos al backend
+    const handleAddUser = (formData) => {
+        fetch('http://localhost:3000/users', {
+            method: 'POST',
+            headers: {
+                'Content-Type': 'application/json',
+            },
+            body: JSON.stringify({
+                Legajo: formData.legajo,
+                UsuNombre: formData.name,
+                Contrasena: formData.pass,
+                Rol: formData.role
+            }),
+        })
+        .then(res => res.json())
+        .then(data => {
+            if (data.success) {
+                toast.success('Usuario agregado exitosamente');
+                setUsers([...users, data.user]); // Actualiza lista
+                setShowModal(false); // Cierra modal
+            } else {
+                toast.error('Error al guardar el usuario');
+            }
+        })
+        .catch(err => {
+            console.error("Error al enviar formulario:", err);
+            toast.error('No se pudo conectar con el servidor');
+        });
+    };
+
+    return (
+        <Layout activeMenu="usuarios" title="Usuarios" subtitle="Gestiona los usuarios del sistema">
+            
+            {/* Botón para agregar usuario */}
+            <div className="flex justify-between items-center mb-6">
+                <h3 className="text-lg font-semibold text-gray-900">Lista de Usuarios</h3>
+                <button
+                    onClick={() => setShowModal(true)}
+                    className="bg-[#02374E] hover:bg-[#0A3D62] text-white font-bold py-2 px-4 rounded shadow"
+                >
+                    + Agregar Usuario
+                </button>
+            </div>
+
+            {/* Tabla de usuarios */}
+            <div className="bg-white shadow-md rounded-lg border border-gray-200 overflow-hidden w-full">
+                <table className="min-w-full divide-y divide-gray-200">
+                    <thead className="bg-gray-100">
+                        <tr>
+                            <th className="px-6 py-3 text-left text-sm font-semibold text-gray-700">ID</th>
+                            <th className="px-6 py-3 text-left text-sm font-semibold text-gray-700">Legajo</th>
+                            <th className="px-6 py-3 text-left text-sm font-semibold text-gray-700">Nombre</th>
+                            <th className="px-6 py-3 text-left text-sm font-semibold text-gray-700">Rol</th>
+                            <th className="px-6 py-3 text-left text-sm font-semibold text-gray-700">Estado</th>
+                            <th className="px-6 py-3 text-left text-sm font-semibold text-gray-700">Acciones</th>
+                        </tr>
+                    </thead>
+                    <tbody className="divide-y divide-gray-200">
+                        {users.map((user, index) => (
+                            <tr key={index} className="hover:bg-gray-50 transition-colors">
+                                <td className="px-6 py-4 whitespace-nowrap text-sm text-gray-800">{user.id || user.UsuCodigo}</td>
+                                <td className="px-6 py-4 whitespace-nowrap text-sm text-gray-800">{user.Legajo}</td>
+                                <td className="px-6 py-4 whitespace-nowrap text-sm text-gray-800">{user.name || user.UsuNombre}</td>
+                                <td className="px-6 py-4 whitespace-nowrap text-sm text-gray-800">{user.Rol}</td>
+                                <td className="px-6 py-4 whitespace-nowrap text-sm text-gray-800">
+                                    <span className={`inline-block px-2 py-1 text-xs rounded-full ${
+                                            user.Estado === 'A' ? 'bg-green-100 text-green-800' : 'bg-red-100 text-red-800'
+                                        }`}>
+                                        {user.Estado === 'A' ? 'Activo' : 'Inactivo'}
+                                    </span>
+                                </td>
+                                <td className="px-6 py-4 whitespace-nowrap text-sm text-gray-800 space-x-4">
+                                    <div className="flex items-center gap-4">
+                                        <button className="flex items-center text-indigo-500 hover:text-indigo-700 transition">
+                                            <Edit2 size={16} className="mr-1" /> Editar
+                                        </button>
+                                        <button className="flex items-center text-red-500 hover:text-red-700 transition">
+                                            <Trash2 size={16} className="mr-1" /> Eliminar
+                                        </button>
+                                    </div>
+                                </td>
+                            </tr>
+                        ))}
+                    </tbody>
+                </table>
+            </div>
+            
+            {/* Modal para agregar usuario */}
+            <Modal isOpen={showModal} onRequestClose={() => setShowModal(false)}>
+                <UserForm
+                    //onSubmit={(data) => {
+                    //console.log('Guardando usuario:', data);
+                    //toast.success('Usuario guardado correctamente');
+                    //setShowModal(false);
+                    onSubmit={handleAddUser}
+                    onCancel={() => setShowModal(false)}
+                //}}
+                //onCancel={() => setShowModal(false)}
+                />
+            </Modal> 
+            
+        </Layout>
+    );
+}
